@@ -725,3 +725,23 @@
 !/import_blender_preview.py
 !/installer/requirements-comfy-hi3d-linux311.lock.txt
 !/tests/comfy_hi3d_linux_setup.py
+
+# Animatable topology prototype: source, notes, CC0 template and small demo media.
+# Generated outputs (GLB, .blend, archives, work files) stay local.
+!/retopo_proto/
+/retopo_proto/*
+!/retopo_proto/*.py
+!/retopo_proto/*.md
+!/retopo_proto/makehuman_base.obj
+!/retopo_proto/Mira.png
+!/retopo_proto/correction_mains/
+/retopo_proto/correction_mains/*/*
+!/retopo_proto/correction_mains/*/mains.png
+!/retopo_proto/out_mira/
+/retopo_proto/out_mira/*
+!/retopo_proto/out_mira/Mira.mp4
+!/retopo_proto/out_viking_v5/
+/retopo_proto/out_viking_v5/*
+!/retopo_proto/out_viking_v5/gestes_clignement/
+/retopo_proto/out_viking_v5/gestes_clignement/*
+!/retopo_proto/out_viking_v5/gestes_clignement/*.mp4
