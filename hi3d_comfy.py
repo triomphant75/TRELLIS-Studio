@@ -354,7 +354,9 @@ def _run_phase(profile_id, image_path, output_path, job_dir, progress=None, *, p
             options = dict(cwd=runtime['comfy'], env=_environment(work), stdout=log, stderr=subprocess.STDOUT)
             if os.name == 'nt':
                 options.update(memory_limit_bytes=min(24 * 1024**3, int(psutil.virtual_memory().total * .75)),
-                               cores=8, below_normal=True)  # 8 = the i5-13420H's 4 P-cores x 2 threads; leaves the E-cores for Windows
+                               # 8 = the i5-13420H's 4 P-cores x 2 threads; leaves the E-cores for Windows.
+                               # Capped so CPUs with fewer than 8 threads are not refused.
+                               cores=min(8, len(psutil.Process().cpu_affinity())), below_normal=True)
             with owned_process(command, **options) as owned:
                 process = owned.process
                 try:

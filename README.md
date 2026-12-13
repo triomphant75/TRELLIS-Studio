@@ -1,6 +1,24 @@
 <p align="center"><img src="web/trellis-mark.svg" width="64" alt=""></p>
 <h1 align="center">TRELLIS Studio</h1>
 <p align="center"><strong>From reference images to editable 3D assets, on your own machine.</strong></p>
+
+> **Version modifiée.** Ce dépôt est basé sur [TRELLIS Studio](https://github.com/yoslo59/TRELLIS-Studio) de yoslo59 (licence MIT), au commit `7625b71` (3.20.0 + aperçu Linux). Il ajoute la **topologie animable** des humanoïdes ([guide en français](retopo_proto/README.md)), corrige le transfert des doigts dans les animations standard et ajuste les réglages Hi3D. Le lien **Download Windows Setup** plus bas installe la version d'origine, sans ces modifications. Pour cette version, installez depuis les sources comme indiqué ci-dessous.
+
+## Installer cette version (Windows)
+
+Le dépôt contient uniquement le code. L'installeur télécharge sur votre machine les modèles (plusieurs dizaines de Go), les environnements Python et les runtimes.
+
+1. Vérifiez les [prérequis](INSTALLATION.md#prerequisites) : GPU NVIDIA, 32 Go de RAM recommandés, 80 Go libres, Node.js 22+, Blender 5.2 et WSL2 pour le rigging UniRig.
+2. Clonez le dépôt dans un dossier local au chemin court, par exemple `C:\AI`, et non dans OneDrive ou sur un partage réseau :
+   ```powershell
+   git clone https://github.com/triomphant75/TRELLIS-Studio.git
+   cd TRELLIS-Studio
+   ```
+3. Lancez **Install TRELLIS Studio.cmd**. Lisez et acceptez les licences des modèles que l'installeur présente. Les options sont décrites dans [INSTALLATION.md](INSTALLATION.md#automatic-installation), et la génération Hi3D dans le [guide Hi3D](docs/HI3D.md).
+4. Pour **Prepare → Animatable topology**, lancez `Install Pixal3D.cmd --face-only`, qui installe le détecteur de visage YuNet. Blender 5.2 doit être installé à son emplacement standard, ou désigné par la variable `TRELLIS_BLENDER`. Cette fonction n'apparaît qu'en mode Desktop.
+5. Ouvrez Studio avec **Open TRELLIS.cmd**.
+
+Les fichiers `.glb`, `.blend` et `.zip` cités dans les notes de [`retopo_proto/`](retopo_proto/README.md) sont des résultats produits localement : ils ne sont pas inclus dans le dépôt. La génération Hi3D utilise au plus 8 threads CPU, valeur réglée pour un i5-13420H dans [hi3d_comfy.py](hi3d_comfy.py).
 <p align="center"><a href="https://github.com/yoslo59/TRELLIS-Studio/releases/latest"><strong>Download Windows Setup</strong></a> · <a href="#product-demo">Watch the demo</a> · <a href="#linux-source-install-preview">Linux preview</a> · <a href="#generation-profiles">Explore profiles</a></p>
 
 <p align="center">
@@ -236,6 +254,14 @@ Each card identifies static or animated content. Its action menu opens details, 
 Diagnostics report measured topology, UV presence/collapse, normals, textures, dimensions, bones and clips. These checks support review; they do not certify a final production mesh, physical printability or natural animation.
 
 ### Rigging and animation
+
+In the local Desktop build, **Prepare → Animatable topology** creates a rigged
+copy of a static humanoid. Keep both options checked to preserve the original
+mesh and separate visible pieces. Open the copy in **Animate**. Standard motions
+now match named fingers and transfer rotation relative to each parent joint.
+Previously saved clips keep their old rotations. To rebuild an affected clip,
+change its duration, apply it, then restore the desired duration and apply again.
+See the [character guide and hand checks (French)](retopo_proto/README.md).
 
 **Animation Studio** has separate **Humanoids** and **Creatures** workspaces. Browse ready-made motions, generate clips in **My animations**, and review the selected model’s clips in **Added**.
 
