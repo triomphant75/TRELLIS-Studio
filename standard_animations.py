@@ -135,7 +135,11 @@ try:
     central=[b for b in bones if abs(world[b.name][0].x-cx)<height*.12 and world[b.name][0].z>world[root.name][0].z+height*.04]
     if central:
         mapping['spine']=min(central,key=lambda b:abs(world[b.name][0].z-(world[root.name][0].z+height*.14))).name
-        mapping['head']=max(central,key=lambda b:world[b.name][0].z).name
+        named_head=arm.data.bones.get('Head')
+        if named_head and named_head.parent and named_head.parent.name=='Neck' and root in named_head.parent_recursive:
+            mapping['head']=named_head.name
+        else:
+            mapping['head']=max(central,key=lambda b:world[b.name][0].z).name
         head=arm.data.bones[mapping['head']]
         chain=[b for b in reversed(head.parent_recursive) if b!=root and abs(world[b.name][0].x-cx)<height*.12]
         if len(chain)>=4:

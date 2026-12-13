@@ -33,6 +33,7 @@ OPERATION_LABELS = {
     RETEXTURE_OPERATION: 'Retexture from image',
     'texture_projection': 'Texture projection',
     'baked_game_copy': 'Baked game copy',
+    'animatable_topology': 'Animatable topology',
     MULTIVIEW_OPERATION: 'Multiview texture',
 }
 REFERENCE_LINEAGE = {'refinish', 'baked_game_copy', 'texture_projection', MULTIVIEW_OPERATION,
@@ -154,6 +155,9 @@ def install(router, app, upload):
                     'normal_source_normalization', 'repair_surface', 'hd_reconstruction', 'wtivo_reconstruction',
                     'master_finishing'):
             settings.pop(key, None)
+        if operation == 'animatable_topology':
+            settings = dict(name=settings['name'], parent_id=folder.name, source_kind=operation,
+                            asset_type='imported', created=time.time(), texture_size=4096)
         if operation == 'baked_game_copy':
             settings.update(triangles=options['triangles'], texture_size=options['texture_size'])
         elif operation == MULTIVIEW_OPERATION:
@@ -194,7 +198,7 @@ def install(router, app, upload):
         def stage():
             target.mkdir()
             retained = generation_views
-            if retained is None and operation != RETEXTURE_OPERATION and record['settings'].get('engine') == 'pixal3d':
+            if retained is None and operation not in (RETEXTURE_OPERATION, 'animatable_topology') and record['settings'].get('engine') == 'pixal3d':
                 _, retained = inspect_generation_views(folder, source, record['settings'], True, '')
             if generation_cutout is not None:
                 request['generation_reference'] = dict(source_sha256=digest(source),
@@ -472,6 +476,24 @@ def install(router, app, upload):
             return await prepare_copy(folder, record, source, MULTIVIEW_OPERATION,
                                       multiview_reference=references[texture_method], texture_method=texture_method,
                                       native_ultratex=support.get('native') is True)
+
+    @router.post('/models/{identifier}/animatable-topology', tags=['Models'], status_code=202,
+                 response_model=JobAccepted, summary='Create an experimental rigged humanoid copy')
+    async def topology_copy(identifier: Identifier, extras: bool = False, source_skin: bool = False):
+        if app.get('WORKSPACE_CONFIG'):
+            raise HTTPException(404, 'Topology prototype is available on desktop only.')
+        try:
+            from retopo_proto.studio import check_source
+        except ImportError:
+            raise HTTPException(503, 'Topology prototype unavailable.') from None
+        async with app['LOCK']:
+            app['require_idle']()
+            folder, record, source = model(identifier)
+            try:
+                await asyncio.to_thread(check_source, source, source_skin)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from None
+            return await prepare_copy(folder, record, source, 'animatable_topology', options=dict(extras=extras, source_skin=source_skin))
 
     @router.get('/models/{identifier}/baked-game-copy', tags=['Models'],
                 summary='Check support for a reduced and baked copy of the selected master')

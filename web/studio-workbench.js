@@ -10,7 +10,7 @@ import {createHdMasterFinishing} from './hd-master-finishing.js?v=detail-refinem
 import {createFaceRefinement} from './face-refine.js?v=studio-timing';
 import {createReferenceRetexture} from './reference-retexture.js?v=local-retexture-polish';
 import {createSculptWorkshop} from './sculpt-workshop.js?v=sculpt-selective-1';
-import {button,el} from './workbench-ui.js?v=3.4.0';
+import {button,el,dialog,action} from './workbench-ui.js?v=3.4.0';
 export async function createStudioWorkbench(context){
  const {getJob,tools}=context;
  const faceRefinement=createFaceRefinement(context);
@@ -63,6 +63,26 @@ export async function createStudioWorkbench(context){
  const masterButton=button('HD Master Finishing','layers','wb-menu-item',()=>{menu.hidePopover();hdMasterFinishing.open(getJob());});
  const masterHint=el('small','','Reconstruct a dense master from the generation cache');
  masterButton.id='prepareHdMaster';masterButton.append(masterHint);masterButton.hidden=true;menu.append(masterButton);
+ const topology=dialog('topologyCopy','Animatable topology','Experimental',
+   'Create a separate rigged copy of one upright humanoid facing forward in an A or T pose. Check the face and fingers before animating.');
+ const original=el('input');original.type='checkbox';original.checked=true;
+ const keep=el('label');keep.append(original,document.createTextNode(' Keep original mesh and textures'));
+ topology.body.append(keep,el('small','','Preserve the face and fine details on a single indexed surface. Eyes stay on the mesh. Uncheck to rebuild topology with separate eyes for animation.'));
+ const attachments=el('input');attachments.type='checkbox';attachments.checked=true;
+ const option=el('label');option.append(attachments,document.createTextNode(' Separate visible clothing, hair and accessories'));
+ topology.body.append(option,el('small','','Parts share the same skin surface. Hiding them can leave openings.'));
+ let topologyId;
+ const build=button('Create rigged copy','motion','primary',()=>action(topology,build,async()=>{
+   const params=new URLSearchParams({extras:attachments.checked,source_skin:original.checked});
+   const result=await context.api('/api/v1/models/'+topologyId+'/animatable-topology?'+params,{method:'POST'});
+   topology.close();await context.startJob(result.id);
+ }));
+ topology.foot.append(button('Cancel','close','secondary',()=>topology.close()),build);
+ const topologyButton=button('Animatable topology','motion','wb-menu-item',()=>{
+   menu.hidePopover();topologyId=getJob().id;topology.show();
+ });
+ topologyButton.hidden=true;
+ topologyButton.append(el('small','','Experimental humanoid rig and texture transfer'));menu.append(topologyButton);
  const bakedButton=button('Game Copy from HD','cube','wb-menu-item',()=>{menu.hidePopover();bakedGameCopy.open(getJob());});bakedButton.append(el('small','','Reduce triangles and bake detail into a new copy'));bakedButton.hidden=true;menu.append(bakedButton);
  const historyButton=button('History','version','secondary',()=>history.open(getJob()));historyButton.id='modelHistory';document.getElementById('diagnoseModel').after(historyButton);const capture=button('','camera','tool-button',()=>presentation.open());capture.id='presentModel';capture.title='Present model';capture.setAttribute('aria-label','Present model');document.getElementById('lightingToggle').after(capture);
  const libraryButton=button('','more','secondary');libraryButton.id='libraryTools';libraryButton.title='Collection tools';libraryButton.setAttribute('aria-label','Collection tools');libraryButton.setAttribute('aria-haspopup','menu');document.querySelector('.library-actions').append(libraryButton);const libraryMenu=el('div','wb-popover');libraryMenu.setAttribute('popover','auto');libraryMenu.setAttribute('role','menu');document.body.append(libraryMenu);for(const[title,glyph,callback]of [['Collections & folders','folder',()=>workspace.open()],['Prepare image batch','image',()=>queue.open(true)],['Back up & transfer','download',()=>transfer.open()]])libraryMenu.append(button(title,glyph,'wb-menu-item',()=>{libraryMenu.hidePopover();callback();}));libraryButton.onclick=()=>{libraryMenu.showPopover();const r=libraryButton.getBoundingClientRect();libraryMenu.style.left=Math.max(10,Math.min(innerWidth-280,r.right-260))+'px';libraryMenu.style.top=r.bottom+8+'px';};
@@ -75,10 +95,12 @@ export async function createStudioWorkbench(context){
    projectionButton.hidden=!status.features?.includes('texture_projection');
    hasMasterFinishing=status.features?.includes('hd_master_finishing')===true;
    masterButton.hidden=!hasMasterFinishing||!getJob()?.can_refinish;
+   topologyButton.hidden=!status.features?.includes('animatable_topology');
    bakedButton.hidden=!status.features?.includes('baked_game_copy');
   },
   update(job){
    for(const b of[prepareButton,historyButton,capture])b.disabled=!job||job.state!=='done';
+   topologyButton.disabled=!canOrientModel(job)||Boolean(job?.media?.bones)||Boolean(job?.media?.animated);
    orientationButton.disabled=!canOrientModel(job);
    reduceButton.disabled=!canOrientModel(job);
    sculptButton.disabled=!canOrientModel(job);

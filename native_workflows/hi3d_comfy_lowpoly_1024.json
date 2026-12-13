@@ -2027,7 +2027,7 @@
         {
           "name": "steps",
           "label": "Steps",
-          "default": 25,
+          "default": 18,
           "kind": "integer",
           "min": 1,
           "max": 1000
@@ -2096,7 +2096,7 @@
         {
           "name": "steps",
           "label": "Steps",
-          "default": 25,
+          "default": 18,
           "kind": "integer",
           "min": 1,
           "max": 1000

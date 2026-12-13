@@ -9,7 +9,8 @@ import {isHi3dWorkflow, hi3dBudget, applyHi3dProfileMessages} from './hi3d-workf
 
 // Only hide these built-ins from the Create picker. Stored jobs, API recipes
 // and guided entry points still resolve their original profile IDs.
-const hiddenCreateProfileIds=new Set(['high_detail','figure_master','game_asset_native']);
+// Local change: keep the plain TRELLIS.2 profile selectable for fast drafts.
+const hiddenCreateProfileIds=new Set(['figure_master','game_asset_native']);
 export function isSelectableCreateProfile(profile,defaultId){
   // When neither Hi3D nor native High Detail is available, the server's standard
   // fallback must remain reselectable. The other retired picker entries stay hidden.

@@ -185,7 +185,7 @@ def _environment(work):
             'ATTN_BACKEND', 'SPARSE_ATTN_BACKEND', 'TORCHDYNAMO_DISABLE'}}
     environment.update(PYTHONNOUSERSITE='1', PYTHONDONTWRITEBYTECODE='1', PYTHONUTF8='1', PYTHONIOENCODING='utf-8',
         HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1',
-        DO_NOT_TRACK='1', OMP_NUM_THREADS='4', MKL_NUM_THREADS='4', OPENBLAS_NUM_THREADS='4',
+        DO_NOT_TRACK='1', OMP_NUM_THREADS='8', MKL_NUM_THREADS='8', OPENBLAS_NUM_THREADS='8',
         TMP=str(work / 'scratch'), TEMP=str(work / 'scratch'),
         TRITON_CACHE_DIR=str(work / 'triton'), TORCHINDUCTOR_CACHE_DIR=str(work / 'inductor'),
         # Numba's UV kernels otherwise write into the pinned ComfyUI source tree.
@@ -313,6 +313,9 @@ def _run_phase(profile_id, image_path, output_path, job_dir, progress=None, *, p
         from hi3d_setup_sources import verify
         verify(ROOT, Path(runtime['comfy']), runtime['managed_pins'])
     verify_models(runtime, cancelled)
+    # Hashing ~30 GB of weights can exceed the startup window on slow (USB/HDD) drives:
+    # start the runtime timeout only once verification is done.
+    started = monotonic()
     job.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='hi3d-comfy-', dir=job, ignore_cleanup_errors=True) as temporary:
         work = Path(temporary)
@@ -351,7 +354,7 @@ def _run_phase(profile_id, image_path, output_path, job_dir, progress=None, *, p
             options = dict(cwd=runtime['comfy'], env=_environment(work), stdout=log, stderr=subprocess.STDOUT)
             if os.name == 'nt':
                 options.update(memory_limit_bytes=min(24 * 1024**3, int(psutil.virtual_memory().total * .75)),
-                               cores=4, below_normal=True)
+                               cores=8, below_normal=True)  # 8 = the i5-13420H's 4 P-cores x 2 threads; leaves the E-cores for Windows
             with owned_process(command, **options) as owned:
                 process = owned.process
                 try:
@@ -360,7 +363,8 @@ def _run_phase(profile_id, image_path, output_path, job_dir, progress=None, *, p
                         if cancelled():
                             raise InterruptedError('Hi3D generation cancelled.')
                         elapsed = monotonic() - started
-                        if elapsed > 7200 or elapsed > 180 and not (work / 'ready').is_file():
+                        # Cold ComfyUI start-up from a USB/HDD drive can take well over 3 minutes.
+                        if elapsed > 7200 or elapsed > 900 and not (work / 'ready').is_file():
                             raise TimeoutError('The Hi3D runtime timed out. See the generation log.')
                         memory = psutil.virtual_memory()
                         min_available = memory.available if min_available is None else min(min_available, memory.available)
@@ -521,6 +525,9 @@ def _child(task_path):
         '--temp-directory', str(work / 'temp'), '--user-directory', str(work / 'user'),
         '--extra-model-paths-config', task['runtime']['model_paths'],
         '--reserve-vram', '3.0', '--fast-disk', '--cache-ram', '8', '8',
+                    # Pinned (non-pageable) host memory reached ~13 GB on a 32 GB PC and starved
+                    # the UltraTex text-encoder phase below Studio's 4 GB free-RAM floor.
+                    '--disable-pinned-memory',
         '--disable-auto-launch', '--offline', '--disable-all-custom-nodes',
         '--whitelist-custom-nodes', *task['runtime'].get('nodes', [key for key in PINS if key != 'comfy'])]
     import comfyui_version

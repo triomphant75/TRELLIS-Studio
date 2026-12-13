@@ -7,6 +7,57 @@ from studio_import import animation_recipe
 
 ROOT=Path(__file__).resolve().parent
 
+DIGITS=('thumb','index','middle','ring','pinky')
+
+def digit_name(name):
+    name=name.lower()
+    return next((d for d in DIGITS if d in name),None)
+
+def named_digits(roots):
+    result={digit_name(b.name):b for b in roots}
+    return result if set(result)==set(DIGITS) else {}
+
+def finger_axes(arm, roots, side):
+    # Build the palm frame from the knuckles in rest space. In a frontal
+    # A pose the palms can face forward, backward or towards the thighs.
+    point=lambda b: arm.matrix_world @ b.head_local
+    across=point(roots['index'])-point(roots['pinky'])
+    forward=point(roots['middle'])-point(roots['middle'].parent)
+    normal=forward.cross(across).normalized() * (1 if side=='left' else -1)
+    if normal.length<.9:
+        return {}
+    axes={}
+    for digit,root in roots.items():
+        chain=[root]
+        for _ in range(2):
+            if not chain[-1].children:break
+            chain.append(max(chain[-1].children,key=lambda b:b.length))
+        if len(chain)!=3:continue
+        # A terminal glTF joint has no reliable tail after import.
+        directions=[(point(b)-point(a)).normalized() for a,b in zip(chain,chain[1:])]
+        for b,direction in zip(chain,directions+[directions[-1]]):
+            inward=normal if digit!='thumb' else (point(roots['pinky'])-point(root)).normalized()
+            axis=direction.cross(inward).normalized()
+            if axis.length>.9:
+                axes[b.name]=(axis,axis.cross(direction).normalized())
+    return axes
+
+def finger_delta(pose,src_rest,role,info,clip):
+    parent,src,dst,digit,segment=info
+    # Remove the animated parent and its bind rotation before projecting
+    # the joint delta onto the target's flexion and spread axes.
+    delta=src_rest[parent] @ pose[parent]['rotation'].inverted() @ pose[role]['rotation'] @ src_rest[role].inverted()
+    if delta.w<0:delta.negate()
+    vector=delta.to_exponential_map()
+    relaxed=clip in ('idle','walk','run')
+    if digit=='thumb':
+        limit=(12,16,14) if relaxed else (24,30,34)
+    else:
+        limit=(15,22,12) if relaxed else (38,52,32)
+    bend=max(-8,min(limit[segment],math.degrees(vector.dot(src[0]))))
+    spread=max(-7,min(7,math.degrees(vector.dot(src[1])))) if segment==0 else 0
+    return Quaternion(dst[1],math.radians(spread)) @ Quaternion(dst[0],math.radians(bend))
+
 def source_map(pack):
     if pack=='UAL1':
         result=dict(root='DEF-hips',spine_1='DEF-spine.001',spine_2='DEF-spine.002',spine='DEF-spine.003',neck='DEF-neck',head='DEF-head')
@@ -72,6 +123,7 @@ def author(scene,target,target_mapping,requests,height,*,profile=None):
             actions.setdefault(base,action)
         smap=source_map(recipe['source_pack'])
         target_map=base_mapping.copy()
+        finger_info={}
         for side in ('left','right'):
             if side+'_hand' not in target_map:continue
             target_hand=target.data.bones[target_map[side+'_hand']];source_hand=source.data.bones[smap[side+'_hand']]
@@ -85,16 +137,25 @@ def author(scene,target,target_mapping,requests,height,*,profile=None):
             tpoints=[target.matrix_world@b.head_local-target.matrix_world@target_hand.head_local for b in target_roots]
             spoints=[source.matrix_world@b.head_local-source.matrix_world@source_hand.head_local for b in source_roots]
             tscale=max(sum(p.length for p in tpoints)/5,.001);sscale=max(sum(p.length for p in spoints)/5,.001)
-            permutation=min(itertools.permutations(range(5)),key=lambda indices:sum((tpoints[i]/tscale-spoints[indices[i]]/sscale).length_squared for i in range(5)))
+            tr,sr=named_digits(target_roots),named_digits(source_roots)
+            if tr and sr:
+                permutation=[source_roots.index(sr[digit_name(b.name)]) for b in target_roots]
+                ta,sa=finger_axes(target,tr,side),finger_axes(source,sr,side)
+            else:
+                permutation=min(itertools.permutations(range(5)),key=lambda indices:sum((tpoints[i]/tscale-spoints[indices[i]]/sscale).length_squared for i in range(5)))
+                ta,sa={},{}
             for finger,index in enumerate(permutation):
                 tb=target_roots[finger];sb=source_roots[index]
                 for segment in range(3):
                     key=side+'_finger_'+str(finger)+'_'+str(segment);target_map[key]=tb.name;target_mapping[key]=tb.name;smap[key]=sb.name
+                    if tb.name in ta and sb.name in sa:
+                        parent=side+'_hand' if segment==0 else f'{side}_finger_{finger}_{segment-1}'
+                        finger_info[key]=(parent,sa[sb.name],ta[tb.name],digit_name(tb.name),segment)
                     if segment == 2 or not tb.children or not sb.children:break
                     if profile:tb=target.data.bones[target_map[f'{side}_finger_{finger}_{segment + 1}']]
                     else:tb=max(tb.children,key=lambda b:b.length)
                     sb=max(sb.children,key=lambda b:b.length)
-        packs[recipe['source_pack']]=(source,actions,smap,target_map)
+        packs[recipe['source_pack']]=(source,actions,smap,target_map,finger_info)
     target.animation_data_clear();target.animation_data_create()
     rest={b.name:(target.matrix_world@b.matrix_local).to_quaternion() for b in target.data.bones}
     rest_heads={b.name:target.matrix_world@b.head_local for b in target.data.bones}
@@ -113,9 +174,9 @@ def author(scene,target,target_mapping,requests,height,*,profile=None):
         if not recipe:
             authored.append(dict(id=request['id'],name=request['id'],duration_s=request['duration'],source='Legacy animation preserved'))
             continue
-        source,actions,smap,mapping=packs[recipe['source_pack']]
+        source,actions,smap,mapping,finger_info=packs[recipe['source_pack']]
         finger_parents = []
-        if recipe.get('composite') == 'crouch' and profile and profile['articulated_fingers']:
+        if recipe.get('composite') == 'crouch' and (finger_info or (profile and profile['articulated_fingers'])):
             source_roles = {name: role for role, name in smap.items()}
             for role, name in smap.items():
                 if '_finger_' in role:
@@ -159,7 +220,10 @@ def author(scene,target,target_mapping,requests,height,*,profile=None):
                 key=target_to_semantic.get(b.name)
                 parent_rest=rest[b.parent.name] if b.parent else target.matrix_world.to_quaternion()
                 parent_pose=desired[b.parent.name] if b.parent else target.matrix_world.to_quaternion()
-                if key in pose and key in src_rest:
+                if key in finger_info:
+                    delta=finger_delta(pose,src_rest,key,finger_info[key],request['id'])
+                    world=parent_pose@parent_rest.inverted()@delta@rest[b.name]
+                elif key in pose and key in src_rest:
                     world=pose[key]['rotation']@src_rest[key].inverted()@rest[b.name]
                     if any(key.endswith('_'+part) for part in ('arm','forearm','hand','leg','shin')):
                         axis=world@Vector((0,1,0));source_axis=pose[key]['rotation']@Vector((0,1,0))
@@ -205,7 +269,7 @@ def author(scene,target,target_mapping,requests,height,*,profile=None):
                              source_clip=recipe['source_clip'],cycles=cycles,foot_ik=True))
     # Source rigs and their actions are never exported onto the target.
     source_actions=set()
-    for source,actions,_,_ in packs.values():source.animation_data_clear();source_actions.update(actions.values())
+    for source,actions,_,_,_ in packs.values():source.animation_data_clear();source_actions.update(actions.values())
     for obj in set(bpy.data.objects)-original_objects:bpy.data.objects.remove(obj,do_unlink=True)
     for action in source_actions:
         if action.name in bpy.data.actions:bpy.data.actions.remove(action)

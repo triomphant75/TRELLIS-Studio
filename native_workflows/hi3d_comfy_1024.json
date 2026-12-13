@@ -1835,7 +1835,7 @@
         {
           "name": "steps",
           "label": "Steps",
-          "default": 25,
+          "default": 18,
           "kind": "integer",
           "min": 1,
           "max": 1000
@@ -1904,7 +1904,7 @@
         {
           "name": "steps",
           "label": "Steps",
-          "default": 25,
+          "default": 18,
           "kind": "integer",
           "min": 1,
           "max": 1000
@@ -2475,10 +2475,22 @@
           "default": 2048,
           "hint": "Uses the same size as the final texture atlas.",
           "choices": [
-            {"label": "1024", "value": 1024},
-            {"label": "2048", "value": 2048},
-            {"label": "4096", "value": 4096},
-            {"label": "8192", "value": 8192}
+            {
+              "label": "1024",
+              "value": 1024
+            },
+            {
+              "label": "2048",
+              "value": 2048
+            },
+            {
+              "label": "4096",
+              "value": 4096
+            },
+            {
+              "label": "8192",
+              "value": 8192
+            }
           ]
         },
         {
@@ -2671,7 +2683,12 @@
           "label": "Texture Size",
           "kind": "choice",
           "default": 2048,
-          "linked_fields": [{"stage": "374", "name": "atlas_size"}],
+          "linked_fields": [
+            {
+              "stage": "374",
+              "name": "atlas_size"
+            }
+          ],
           "hint": "Final exported atlas size. Keeps UV atlas preparation at the same size. UTX2.5 target changes source views only. 8192 requires a sharp mode and takes more bake time and RAM.",
           "choices": [
             {

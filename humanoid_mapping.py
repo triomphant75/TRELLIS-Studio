@@ -1,6 +1,10 @@
 """Conservative geometric humanoid mapping shared by authored motion tools."""
 
 
+def _eye_bone(name, parent):
+    return parent == 'Head' and name in ('LeftEye', 'RightEye')
+
+
 def infer_positions(positions, parents, low, high):
     """Infer a conservative upright humanoid map from Y-up world joint heads.
 
@@ -91,7 +95,7 @@ def infer_positions(positions, parents, low, high):
         current = root
         while True:
             candidates = [name for name in children[current]
-                          if name not in mapping.values() and abs(points[name][0]-center) < height*.06 and points[name][1]-points[current][1] > height*.01]
+                          if not _eye_bone(name, current) and name not in mapping.values() and abs(points[name][0]-center) < height*.06 and points[name][1]-points[current][1] > height*.01]
             if not candidates:
                 break
             if len(candidates) != 1:
@@ -155,7 +159,7 @@ def infer(arm,low,high):
             foot=arm.data.bones.get(mapping.get(side+'_foot',''))
             if foot and foot.children:mapping[side+'_toe']=max(foot.children,key=lambda b:b.length).name
 
-        central=[b for b in bones if abs(world[b.name][0].x-cx)<height*.12 and world[b.name][0].z>world[root.name][0].z+height*.04]
+        central=[b for b in bones if not _eye_bone(b.name, b.parent.name if b.parent else None) and abs(world[b.name][0].x-cx)<height*.12 and world[b.name][0].z>world[root.name][0].z+height*.04]
         if central:
             mapping['spine']=min(central,key=lambda b:abs(world[b.name][0].z-(world[root.name][0].z+height*.14))).name
             mapping['head']=max(central,key=lambda b:world[b.name][0].z).name

@@ -156,6 +156,11 @@ def run(folder):
                     report['reference_retexture']=provenance
                 completed = ('Retextured copy ready' if operation == RETEXTURE_OPERATION else
                              'UltraTex 2K ready' if method == 'ultratex' else 'Multiview texture ready')
+            elif operation == 'animatable_topology':
+                from retopo_proto.studio import run as run_topology
+                report = run_topology(source, target, progress, extras=request['options']['extras'],
+                                      source_skin=request['options'].get('source_skin', False))
+                completed = 'Rigged humanoid copy ready'
             elif operation == 'baked_game_copy':
                 from baked_game_copy import run_baked_game_copy
                 report = run_baked_game_copy(source, target, options=request['options'], progress=progress)
@@ -165,6 +170,12 @@ def run(folder):
             validate_glb(target)
             target.replace(folder / 'model.glb')
         result = {**request['result'], 'revision': time.time_ns(), operation: report}
+        if operation == 'animatable_topology':
+            result = dict(report, revision=time.time_ns(), animatable_topology=True)
+            if report.get('source_skin'):
+                settings = read(folder / 'settings.json')
+                settings['texture_size'] = report['texture_size']
+                write(folder / 'settings.json', settings)
         if operation == 'baked_game_copy':
             result.update(triangles=report['triangles'], vertices=report['vertices'],
                           texture_size=request['options']['texture_size'])
